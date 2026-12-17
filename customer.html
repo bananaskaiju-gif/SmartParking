@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ตรวจสอบค่าจอดรถ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 p-4 font-sans flex justify-center items-center min-h-screen">
+  <div class="bg-white w-full max-w-md p-6 rounded-2xl shadow-lg space-y-4 text-center">
+    <h1 class="text-xl font-bold text-slate-800">🧾 สถานะการจอดรถ</h1>
+    <div id="content" class="text-gray-500">กำลังโหลดข้อมูล...</div>
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbzV4WbxMw1B0PwuIONI_wey4d-GeZ1Q2uQTq3liBP2wUgH2Nike2t3NmtQq5kUoxQkenQ/exec";
+    const PROMPTPAY_ID = "0962484976"; // เปลี่ยนเป็นเบอร์พร้อมเพย์จำลองของคุณ
+    const urlParams = new URLSearchParams(window.location.search);
+    const ticketId = urlParams.get("ticketId");
+
+    async function loadTicket() {
+      if (!ticketId) {
+        document.getElementById("content").innerHTML = "ไม่พบรหัส Ticket ID";
+        return;
+      }
+      const res = await fetch(`${API_URL}?action=getTicket&ticketId=${ticketId}`);
+      const data = await res.json();
+      if (!data.found) {
+        document.getElementById("content").innerHTML = "ไม่พบข้อมูลรถคันนี้ในระบบ";
+        return;
+      }
+
+      const entryStr = new Date(data.entryTime).toLocaleString("th-TH");
+      let html = `
+        <div class="bg-slate-50 p-4 rounded-xl text-left space-y-1 text-sm">
+          <div><b>ทะเบียนรถ:</b> ${data.plate}</div>
+          <div><b>เวลาเข้า:</b> ${entryStr}</div>
+          <div><b>ระยะเวลาจอด:</b> ${data.hours} ชั่วโมง (เศษปัดขึ้น)</div>
+          <div><b>สถานะ:</b> <span class="font-bold text-blue-600">${data.status}</span></div>
+          ${data.hasOvernightFine ? `<div class="text-red-600 font-bold">*รวมค่าปรับค้างคืนเกิน 02:00 น. (2,000 บาท)</div>` : ""}
+        </div>
+        <div class="text-3xl font-bold text-slate-800 py-2">ยอดชำระ: ${data.fee} บาท</div>
+      `;
+
+      if (data.status === "ชำระเงินแล้ว" || data.status === "ออกแล้ว") {
+        html += `<div class="bg-green-100 text-green-700 p-3 rounded-xl font-bold">✅ ชำระเงินเรียบร้อยแล้ว ขับรถไปที่ทางออกได้เลย</div>`;
+      } else if (data.fee === 0) {
+        html += `<button onclick="confirmPayment()" class="w-full bg-green-600 text-white py-3 rounded-xl font-bold">ยืนยันรถออก (ฟรี)</button>`;
+      } else {
+        html += `
+          <div id="paySection">
+            <button onclick="showQR(${data.fee})" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold">ชำระเงินออนไลน์</button>
+          </div>
+          <div id="qrBox" class="hidden space-y-3 pt-2">
+            <img src="https://promptpay.io/${PROMPTPAY_ID}/${data.fee}.png" class="mx-auto w-52 border rounded-xl">
+            <p class="text-xs text-gray-500">จำลองการสแกนจ่ายพร้อมเพย์ (ไม่หักเงินจริง)</p>
+            <button onclick="confirmPayment()" class="w-full bg-green-600 text-white py-3 rounded-xl font-bold">ยืนยันการชำระเงินเรียบร้อยแล้ว</button>
+          </div>
+        `;
+      }
+      document.getElementById("content").innerHTML = html;
+    }
+
+    function showQR() {
+      document.getElementById("paySection").classList.add("hidden");
+      document.getElementById("qrBox").classList.remove("hidden");
+    }
+
+    async function confirmPayment() {
+      await fetch(API_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "payTicket", ticketId })
+      });
+      alert("บันทึกสถานะชำระเงินแล้ว!");
+      loadTicket();
+    }
+
+    loadTicket();
+  </script>
+</body>
+</html>
